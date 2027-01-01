@@ -1,48 +1,48 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lobby · Rocketbox</title>
+  <title>Sala · Rocketbox</title>
   <meta name="theme-color" content="#2a43d6">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/saira-stencil-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/ni-parecido/style.css">
   <script type="module" src="/host.js"></script>
 </head>
 <body class="host">
   <header class="top">
     <a class="logo" href="/">Rocketbox</a>
     <p class="game-name"></p>
-    <button class="button quiet" id="close" hidden>Close room</button>
+    <button class="button quiet" id="close" hidden>Cerrar sala</button>
   </header>
   <p class="notice" role="alert" hidden></p>
 
   <main id="lobby" class="lobby" hidden>
-    <section class="label" aria-label="How to join">
-      <p class="label-step">On your phone, go to</p>
+    <section class="label" aria-label="Cómo entrar">
+      <p class="label-step">En el móvil, entra en</p>
       <p class="join-url"></p>
-      <p class="label-step">and enter the room code</p>
+      <p class="label-step">y escribe el código</p>
       <p class="room-code"></p>
       <div class="label-qr">
-        <img id="qr" alt="QR code that opens the join page" width="160" height="160">
-        <p>Or point your camera here</p>
+        <img id="qr" alt="Código QR para entrar en la sala" width="160" height="160">
+        <p>O apunta aquí con la cámara</p>
       </div>
     </section>
-    <section class="crew" aria-label="Players">
+    <section class="crew" aria-label="Jugadores">
       <ul class="slots" aria-live="polite"></ul>
       <div class="start-row">
-        <p class="start-hint"></p>
-        <button class="button big" id="start" disabled>Start game</button>
+        <fieldset class="length" hidden>
+          <legend>Duración</legend>
+          <label><input type="radio" name="length" value="short"> Corta, 6 rondas</label>
+          <label><input type="radio" name="length" value="long"> Larga, 8 rondas</label>
+        </fieldset>
+        <p class="start-hint" aria-live="polite"></p>
       </div>
     </section>
   </main>
 
-  <main id="playing" class="playing" hidden>
-    <h2>The game goes here</h2>
-    <p>This box is still empty. Everyone below is connected and ready for it.</p>
-    <ul class="slots"></ul>
-    <button class="button big" id="lobby-button">Back to the lobby</button>
-  </main>
+  <main id="playing" class="game-screen" hidden></main>
 </body>
 </html>

@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import { renderSVG } from 'uqr';
 import * as rules from './room.js';
-import { gameById } from '../public/shared/games.js';
+import * as game from './ni-parecido/game.js';
 
 const IDLE_MS = 30 * 60 * 1000;
+const DRAWING_MAX = 150_000; // characters in the largest message a phone may send
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -13,13 +14,13 @@ export default {
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       const body = await request.json().catch(() => null);
-      if (!gameById(body?.gameId)) return json({ error: 'That game does not exist.' }, 400);
+      if (!rules.playable(body?.gameId)) return json({ error: 'Ese juego no existe.' }, 400);
       for (let attempt = 0; attempt < 10; attempt++) {
         const code = rules.randomCode();
         const hostToken = await env.ROOMS.getByName(code).create(code, body.gameId);
         if (hostToken) return json({ code, hostToken });
       }
-      return json({ error: 'Could not open a room. Try again in a moment.' }, 503);
+      return json({ error: 'No se ha podido abrir la sala. Prueba otra vez dentro de un momento.' }, 503);
     }
 
     const match = url.pathname.match(/^\/api\/rooms\/([A-Za-z]{4})\/(ws|qr\.svg)$/);
@@ -33,6 +34,13 @@ export default {
       return env.ROOMS.getByName(code).fetch(request);
     }
 
+    // A drawing's id can't be guessed, and is only told to the screens that may see it.
+    const drawing = url.pathname.match(/^\/api\/rooms\/([A-Z]{4})\/drawings\/([0-9a-f-]{36})$/);
+    if (drawing) {
+      const strokes = await env.ROOMS.getByName(drawing[1]).drawing(drawing[2]);
+      if (strokes) return new Response(strokes, { headers: { 'content-type': 'application/json', 'cache-control': 'private, max-age=3600' } });
+    }
+
     return json({ error: 'Not found' }, 404);
   },
 };
@@ -44,6 +52,8 @@ export class Room extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get('room')) ?? null;
+      // Rooms opened before the game existed have no idle time saved.
+      if (this.room) this.room.idleAt ??= Date.now() + IDLE_MS;
     });
   }
 
@@ -52,9 +62,13 @@ export class Room extends DurableObject {
     if (this.room) return null;
     const hostToken = crypto.randomUUID();
     this.room = rules.createRoom({ code, gameId, hostToken });
-    await this.ctx.storage.put('room', this.room);
-    await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
+    this.room.idleAt = Date.now() + IDLE_MS;
+    await this.save();
     return hostToken;
+  }
+
+  drawing(id) {
+    return this.ctx.storage.get(`drawing:${id}`);
   }
 
   async fetch() {
@@ -64,7 +78,7 @@ export class Room extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== 'string' || raw.length > 1000) return;
+    if (typeof raw !== 'string' || raw.length > DRAWING_MAX) return;
     let msg;
     try {
       msg = JSON.parse(raw);
@@ -72,23 +86,51 @@ export class Room extends DurableObject {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
+    if (raw.length > 1000 && msg.type !== 'draw') return;
 
+    let result = {};
     try {
       if (!this.room) throw rules.noRoom();
       const who = ws.deserializeAttachment();
       if (!who) this.identify(ws, msg);
       else if (who.role === 'host') {
         if (msg.type === 'close') return await this.closeRoom();
-        this.hostMessage(msg);
-      } else this.playerMessage(ws, who.id, msg);
+        await this.hostMessage(msg);
+      } else if (who.role === 'player') result = (await this.playerMessage(ws, who.id, msg)) ?? {};
     } catch (error) {
       if (!(error instanceof rules.RoomError)) throw error;
       this.send(ws, { type: 'error', code: error.code, message: error.message, fatal: error.fatal });
       if (error.fatal) ws.close(4000, error.code);
       return;
     }
+    if (result.strokes) await this.ctx.storage.put(`drawing:${result.id}`, JSON.stringify(result.strokes));
+    await this.update(result.quiet);
+  }
+
+  // What the game needs to know about the world outside its own state.
+  context() {
+    const sockets = this.identified();
+    return {
+      now: Date.now(),
+      online: new Set(sockets.filter(({ who }) => who.role === 'player').map(({ who }) => who.id)),
+      hostOnline: sockets.some(({ who }) => who.role === 'host'),
+      random: Math.random,
+      scale: Number(this.env.TIME_SCALE) || 1, // the browser test runs the clock faster
+    };
+  }
+
+  // Runs after every event: moves the game on if it's time, saves, and tells every screen.
+  async update(quiet = false) {
+    const changed = this.room.game ? game.tick(this.room, this.context()) : false;
+    await this.save();
+    if (!quiet || changed) this.broadcast();
+  }
+
+  async save() {
     await this.ctx.storage.put('room', this.room);
-    this.broadcast();
+    const wake = this.room.game ? game.wakeAt(this.room, this.context()) : null;
+    // Set every time, even if it looks unchanged: an alarm that is firing right now is already used up.
+    await this.ctx.storage.setAlarm(Math.min(wake ?? Infinity, this.room.idleAt));
   }
 
   // The first message on every socket says who it is.
@@ -107,43 +149,64 @@ export class Room extends DurableObject {
     }
   }
 
-  hostMessage(msg) {
-    if (msg.type === 'start') rules.start(this.room, this.online());
-    else if (msg.type === 'lobby') rules.backToLobby(this.room);
-    else if (msg.type === 'remove') {
-      this.replace((who) => who.id === msg.id, { type: 'removed', message: 'The host removed you from this room.' });
+  async hostMessage(msg) {
+    if (msg.type === 'length') this.room.long = Boolean(msg.long);
+    else if (msg.type === 'lobby') await this.backToLobby();
+    else if (msg.type === 'remove' && this.room.phase === 'lobby') {
+      this.replace((who) => who.id === msg.id, { type: 'removed', message: 'Te han sacado de la sala.' });
       rules.removePlayer(this.room, msg.id);
     }
   }
 
-  playerMessage(ws, id, msg) {
+  async playerMessage(ws, id, msg) {
+    const isLeader = rules.leader(this.room, this.context().online) === id;
     if (msg.type === 'stamp') rules.pickStamp(this.room, id, msg.stamp);
-    else if (msg.type === 'leave') {
+    else if (msg.type === 'start') {
+      if (!isLeader || this.room.phase !== 'lobby') return;
+      rules.start(this.room, this.context().online);
+      game.begin(this.room, this.context());
+    } else if (msg.type === 'lobby') {
+      if (isLeader) await this.backToLobby();
+    } else if (msg.type === 'leave') {
       rules.removePlayer(this.room, id);
       ws.serializeAttachment({ role: 'gone' });
       ws.close(4000, 'left');
-    }
+    } else if (this.room.game) return game.message(this.room, id, msg, this.context());
+  }
+
+  async backToLobby() {
+    if (this.room.game?.phase !== 'final') return;
+    const keys = this.room.game.drawings.map((id) => `drawing:${id}`);
+    while (keys.length) await this.ctx.storage.delete(keys.splice(0, 128));
+    rules.backToLobby(this.room, this.context().online);
   }
 
   async webSocketClose(ws) {
     ws.serializeAttachment({ role: 'gone' });
-    if (this.room) this.broadcast();
+    if (this.room) await this.update();
   }
 
   async webSocketError(ws) {
     await this.webSocketClose(ws);
   }
 
-  // Codes are recycled once a room has sat empty.
+  // Wakes for the game's clock, and now and then to recycle the code of a room that has sat empty.
   async alarm() {
-    if (this.identified().length) return this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
-    this.room = null;
-    await this.ctx.storage.deleteAll();
+    if (!this.room) return;
+    if (Date.now() >= this.room.idleAt) {
+      if (!this.identified().length) {
+        this.room = null;
+        await this.ctx.storage.deleteAll();
+        return;
+      }
+      this.room.idleAt = Date.now() + IDLE_MS;
+    }
+    await this.update(true);
   }
 
   async closeRoom() {
     for (const ws of this.ctx.getWebSockets()) {
-      this.send(ws, { type: 'closed', message: 'The host closed this room.' });
+      this.send(ws, { type: 'closed', message: 'La sala se ha cerrado.' });
       ws.close(4000, 'closed');
     }
     this.room = null;
@@ -158,12 +221,8 @@ export class Room extends DurableObject {
       .filter(({ who }) => who && who.role !== 'gone');
   }
 
-  online() {
-    return new Set(this.identified().filter(({ who }) => who.role === 'player').map(({ who }) => who.id));
-  }
-
   // Ends any older socket for the same person, so only the newest screen is live.
-  replace(matches, notice = { type: 'replaced', message: 'You opened this room somewhere else.' }) {
+  replace(matches, notice = { type: 'replaced', message: 'Has abierto esta sala en otro sitio.' }) {
     for (const { ws, who } of this.identified()) {
       if (!matches(who)) continue;
       this.send(ws, notice);
@@ -173,12 +232,13 @@ export class Room extends DurableObject {
   }
 
   broadcast() {
-    const sockets = this.identified();
-    const view = rules.publicView(this.room, {
-      online: this.online(),
-      hostOnline: sockets.some(({ who }) => who.role === 'host'),
-    });
-    for (const { ws } of sockets) this.send(ws, { type: 'state', room: view });
+    const context = this.context();
+    const view = rules.publicView(this.room, context);
+    if (this.room.game) view.game = game.publicView(this.room, context);
+    for (const { ws, who } of this.identified()) {
+      const mine = this.room.game && who.role === 'player' ? game.privateView(this.room, who.id) : undefined;
+      this.send(ws, { type: 'state', room: view, mine });
+    }
   }
 
   send(ws, msg) {

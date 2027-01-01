@@ -1,34 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Join · Rocketbox</title>
+  <title>Entrar · Rocketbox</title>
   <meta name="theme-color" content="#2a43d6">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/saira-stencil-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/ni-parecido/style.css">
   <script type="module" src="/play.js"></script>
 </head>
 <body class="phone">
   <header class="top">
     <a class="logo" href="/">Rocketbox</a>
     <p class="room-tag" hidden></p>
+    <p class="clock" data-clock role="timer"></p>
   </header>
   <p class="notice" role="alert" hidden></p>
 
   <main>
     <form id="join" class="panel" hidden>
       <button type="button" class="button quiet" id="rejoin" hidden></button>
-      <label for="code">Room code</label>
+      <label for="code">Código de la sala</label>
       <input id="code" class="code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-      <label for="name">Your name</label>
+      <label for="name">Tu nombre</label>
       <input id="name" maxlength="12" autocomplete="off" spellcheck="false" required>
-      <button class="button big">Join</button>
+      <button class="button big">Entrar</button>
     </form>
 
     <section id="choose" class="panel" hidden>
-      <h1>Choose your stamp</h1>
+      <h1>Elige tu sello</h1>
       <div class="stamp-grid"></div>
     </section>
 
@@ -36,11 +38,14 @@
       <div class="my-stamp"></div>
       <h1 class="my-name"></h1>
       <p class="ready-text"></p>
+      <button class="button big" id="start" hidden>Imos aló</button>
       <div class="ready-actions">
-        <button class="button" id="change">Change stamp</button>
-        <button class="button quiet" id="leave">Leave room</button>
+        <button class="button quiet" id="change">Cambiar sello</button>
+        <button class="button quiet" id="leave">Salir de la sala</button>
       </div>
     </section>
+
+    <section id="game" class="panel game-phone" hidden></section>
   </main>
 </body>
 </html>
