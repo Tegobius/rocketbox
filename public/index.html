@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rocketbox: party games for one big screen</title>
+  <meta name="theme-color" content="#2a43d6">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/saira-stencil-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/landing.js"></script>
+</head>
+<body class="landing">
+  <header class="top">
+    <h1 class="logo">Rocketbox</h1>
+    <form class="quick-join" action="/play">
+      <label for="code">Got a room code?</label>
+      <div class="row">
+        <input id="code" name="code" class="code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+        <button class="button">Join</button>
+      </div>
+    </form>
+  </header>
+  <main>
+    <p class="intro">Open a box on the big screen. Everyone else plays from their phone.</p>
+    <p class="notice" role="alert" hidden></p>
+    <ul class="boxes"></ul>
+  </main>
+</body>
+</html>

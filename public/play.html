@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Join · Rocketbox</title>
+  <meta name="theme-color" content="#2a43d6">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/saira-stencil-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/play.js"></script>
+</head>
+<body class="phone">
+  <header class="top">
+    <a class="logo" href="/">Rocketbox</a>
+    <p class="room-tag" hidden></p>
+  </header>
+  <p class="notice" role="alert" hidden></p>
+
+  <main>
+    <form id="join" class="panel" hidden>
+      <button type="button" class="button quiet" id="rejoin" hidden></button>
+      <label for="code">Room code</label>
+      <input id="code" class="code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      <label for="name">Your name</label>
+      <input id="name" maxlength="12" autocomplete="off" spellcheck="false" required>
+      <button class="button big">Join</button>
+    </form>
+
+    <section id="choose" class="panel" hidden>
+      <h1>Choose your stamp</h1>
+      <div class="stamp-grid"></div>
+    </section>
+
+    <section id="ready" class="panel ready" hidden>
+      <div class="my-stamp"></div>
+      <h1 class="my-name"></h1>
+      <p class="ready-text"></p>
+      <div class="ready-actions">
+        <button class="button" id="change">Change stamp</button>
+        <button class="button quiet" id="leave">Leave room</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
