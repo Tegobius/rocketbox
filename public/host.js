@@ -6,7 +6,8 @@ import { stampSvg } from './shared/stamps.js';
 import { $, el, notice, show, store } from './ui.js';
 
 const code = (new URLSearchParams(location.search).get('code') ?? '').toUpperCase();
-const token = store.get('sessionStorage', `host:${code}`);
+const last = store.get('localStorage', 'host');
+const token = store.get('sessionStorage', `host:${code}`) ?? (last?.code === code ? last.token : null);
 let nudge;
 const seen = new Map(); // player id -> stamp last drawn, so only new stamps animate
 
@@ -19,8 +20,13 @@ else {
   const room = connect(code, { type: 'host', token }, {
     onMessage(msg) {
       if (msg.type === 'state') draw(msg.room);
-      else if (msg.type === 'closed') location.href = '/';
-      else if (msg.fatal) ended('Esta sala ha caducado.');
+      else if (msg.type === 'closed') {
+        forget();
+        location.href = '/';
+      } else if (msg.fatal) {
+        forget();
+        ended('Esta sala ha caducado.');
+      }
       else if (msg.type === 'replaced') ended('La sala está abierta en otra ventana.');
       else notice(msg.message);
     },
@@ -43,6 +49,10 @@ else {
       $('#close').textContent = 'Cerrar sala';
     }, 4000);
   });
+
+  function forget() {
+    if (last?.code === code) store.set('localStorage', 'host', null);
+  }
 
   function ended(message) {
     notice(message);

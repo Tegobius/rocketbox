@@ -133,7 +133,7 @@ export function createScreen(root, { code, onLobby }) {
       return el('div', { className: `piece ${item.kind}`, 'data-by': item.by },
         el('p', { className: 'by' }, el('span', { text: label }), chip(item.by)),
         body(item, animate),
-        item.carries && !item.skip ? el('p', { className: 'carries', text: `Se siguió con «${item.carries}»` }) : '');
+        item.carries ? el('p', { className: 'carries', text: `Se siguió con «${item.carries}»` }) : '');
     }
 
     function drawReview() {

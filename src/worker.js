@@ -4,6 +4,8 @@ import * as rules from './room.js';
 import * as game from './ni-parecido/game.js';
 
 const IDLE_MS = 30 * 60 * 1000;
+// Screens send a ping every 3 seconds. One that has been silent this long has lost its network.
+const SILENT_MS = 12_000;
 const DRAWING_MAX = 150_000; // characters in the largest message a phone may send
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -109,9 +111,20 @@ export class Room extends DurableObject {
 
   // What the game needs to know about the world outside its own state.
   context() {
-    const sockets = this.identified();
+    const now = Date.now();
+    const lastSeen = new Map();
+    const goneBy = new Map();
+    const sockets = this.identified().filter(({ ws, who }) => {
+      const seen = Math.max(who.since ?? now, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
+      const here = now - seen < SILENT_MS;
+      lastSeen.set(who.id, seen);
+      if (here) goneBy.set(who.id, seen + SILENT_MS);
+      return here;
+    });
     return {
-      now: Date.now(),
+      now,
+      lastSeen,
+      goneBy,
       online: new Set(sockets.filter(({ who }) => who.role === 'player').map(({ who }) => who.id)),
       hostOnline: sockets.some(({ who }) => who.role === 'host'),
       random: Math.random,
@@ -138,11 +151,11 @@ export class Room extends DurableObject {
     if (msg.type === 'host') {
       if (msg.token !== this.room.hostToken) throw rules.noRoom();
       this.replace((who) => who.role === 'host');
-      ws.serializeAttachment({ role: 'host' });
+      ws.serializeAttachment({ role: 'host', since: Date.now() });
     } else if (msg.type === 'join') {
       const player = rules.join(this.room, msg);
       this.replace((who) => who.id === player.id);
-      ws.serializeAttachment({ role: 'player', id: player.id });
+      ws.serializeAttachment({ role: 'player', id: player.id, since: Date.now() });
       this.send(ws, { type: 'joined', id: player.id });
     } else {
       throw rules.noRoom();
