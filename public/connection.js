@@ -72,3 +72,14 @@ export function connect(code, hello, { onMessage, onOffline }) {
     },
   };
 }
+
+// Keeps the screen on while this page is showing. Browsers drop the lock whenever the page is hidden.
+export function stayAwake() {
+  const ask = () => {
+    if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {});
+  };
+  document.addEventListener('visibilitychange', ask);
+  // Safari only allows it after a tap.
+  document.addEventListener('pointerdown', ask, { once: true });
+  ask();
+}
