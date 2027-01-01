@@ -331,3 +331,43 @@ test('10 categories with 20 different fillers each, all short enough to pass on'
     assert.ok(TITLES[c].every((t) => rules.cleanText(t, 60) === t));
   }
 });
+
+test('a player who is only briefly away when a stage starts still plays it', () => {
+  const { room, ctx, until } = start(5);
+  ctx.online.delete(5);
+  game.tick(room, ctx);
+  until('title');
+  assert.equal(room.game.order.length, 5);
+  assert.equal(room.game.rounds, 4);
+  until('scores');
+  until('vote');
+  until('title');
+  assert.equal(room.game.order.length, 4); // gone for minutes by now
+});
+
+test('no two threads start from the same title', () => {
+  for (let i = 0; i < 30; i++) {
+    const { room, say, until, wait } = start(5);
+    until('title');
+    const ideas = room.players.flatMap((p) => room.game.work[p.id].ideas);
+    assert.equal(new Set(ideas).size, ideas.length);
+    TITLES[room.game.category].slice(0, 4).forEach((title, n) => say(n + 1, { type: 'text', text: title.toUpperCase(), done: true }));
+    wait();
+    const titles = room.game.threads.map((t) => t.items[0].text.toUpperCase());
+    assert.equal(new Set(titles).size, 5);
+  }
+});
+
+test('a silent phone is checked on, and not waited for once it counts as gone', () => {
+  const { room, ctx, say, until } = start(5);
+  until('title');
+  const lost = ctx.now;
+  ctx.lastSeen = new Map([[5, lost]]);
+  ctx.goneBy = new Map([[5, lost + 12000]]);
+  for (const id of [1, 2, 3, 4]) say(id, { type: 'text', text: `Hola ${id}`, done: true });
+  assert.equal(game.wakeAt(room, ctx), lost + 12000);
+  ctx.now = lost + 12000;
+  ctx.online.delete(5);
+  game.tick(room, ctx);
+  assert.equal(room.game.phase, 'draw');
+});

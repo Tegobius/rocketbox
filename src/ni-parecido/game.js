@@ -3,7 +3,7 @@
 import { cleanText, leader } from '../room.js';
 import { INK_MAX, TITLE_MAX, roundsFor } from '../../public/shared/ni-parecido.js';
 import { CATEGORIES, TITLES } from './titles.js';
-import { compare } from './match.js';
+import { compare, words } from './match.js';
 
 export const STAGES = 2;
 export const MS = {
@@ -17,6 +17,8 @@ export const MS = {
 const LATE = 800;
 // A phone that drops out keeps its turn this long before everyone else stops waiting for it.
 const AWAY = 8000;
+// A stage leaves out only players who have been gone this long when it starts. Anyone else can still come back to it.
+const LEFT = 60000;
 
 const WORK = ['title', 'draw', 'guess'];
 const REVIEW = ['reveal', 'verdict', 'appeal', 'like', 'scores'];
@@ -32,7 +34,7 @@ const shuffle = (list, random) => {
 };
 
 const seated = (room) => room.players.filter((p) => p.stamp);
-const isHere = (g, id, ctx) => ctx.online.has(id) || (id in g.goneAt && ctx.now - g.goneAt[id] < AWAY);
+const isHere = (g, id, ctx, grace = AWAY) => ctx.online.has(id) || (id in g.goneAt && ctx.now - g.goneAt[id] < grace);
 
 // ---- Flow ----
 
@@ -55,7 +57,7 @@ export function tick(room, ctx) {
   const before = `${g.turn} ${g.speed} ${g.left}`;
   for (const { id } of room.players) {
     if (ctx.online.has(id)) delete g.goneAt[id];
-    else g.goneAt[id] ??= ctx.now;
+    else g.goneAt[id] ??= ctx.lastSeen?.get(id) ?? ctx.now;
   }
 
   const hold = pausedBy(room, ctx);
@@ -85,6 +87,8 @@ export function wakeAt(room, ctx) {
   const times = [g.endsAt];
   if (WORK.includes(g.phase) || VOTES.includes(g.phase)) {
     for (const at of Object.values(g.goneAt)) if (at + AWAY > ctx.now) times.push(at + AWAY);
+    // A phone that loses its network says nothing, so look again when its silence would count as gone.
+    for (const id of waitingFor(room, ctx)) if (ctx.goneBy?.has(id)) times.push(ctx.goneBy.get(id));
   }
   return Math.min(...times);
 }
@@ -171,7 +175,7 @@ export function passes(players, rounds, random) {
 
 function startStage(room, ctx) {
   const g = room.game;
-  const here = seated(room).filter((p) => isHere(g, p.id, ctx));
+  const here = seated(room).filter((p) => isHere(g, p.id, ctx, LEFT));
   // Four are needed to play. If people have dropped out, their turns are filled in for them.
   const players = here.length >= 4 ? here : seated(room);
   g.order = shuffle(players.map((p) => p.id), ctx.random);
@@ -192,13 +196,15 @@ function startRound(room, ctx, step) {
   const g = room.game;
   g.step = step;
   g.work = {};
+  const ideas = shuffle(TITLES[g.category], ctx.random);
+  const share = Math.min(5, Math.floor(ideas.length / g.order.length));
   const phase = step === 0 ? 'title' : step % 2 ? 'draw' : 'guess';
   for (const id of g.order) {
     // With no drawing to guess, this player sits the round out.
     const skip = phase === 'guess' && !threadFor(g, id).items.at(-1).drawing;
     g.work[id] = { done: skip, skip, text: '', drawing: null };
-    // "Dame uno" takes from these.
-    if (phase === 'title') g.work[id].ideas = shuffle(TITLES[g.category], ctx.random).slice(0, 5);
+    // "Dame uno" takes from these. Everyone gets different ones.
+    if (phase === 'title') g.work[id].ideas = ideas.splice(0, share);
   }
   enter(room, ctx, phase, MS[phase] + LATE * ctx.scale);
 }
@@ -206,7 +212,9 @@ function startRound(room, ctx, step) {
 function collect(room, ctx) {
   const g = room.game;
   const kind = g.phase;
-  const spare = shuffle(TITLES[g.category], ctx.random);
+  const same = (text) => words(text).join(' ');
+  const written = new Set(g.order.map((id) => same(g.work[id].text)));
+  const spare = shuffle(TITLES[g.category], ctx.random).filter((title) => !written.has(same(title)));
   for (const id of g.order) {
     const { text, drawing, skip } = g.work[id];
     const { items } = threadFor(g, id);

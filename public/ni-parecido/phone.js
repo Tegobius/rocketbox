@@ -49,7 +49,9 @@ export function createPhone(root, { send }) {
     function screen() {
       if (g.phase === 'vote') return choice(g.options, '¿Qué categoría jugamos?');
       if (['title', 'draw', 'guess'].includes(g.phase)) {
-        if (!mine.playing) return waiting('Ya casi estás', 'Entras en la segunda etapa. De momento, disfruta del espectáculo.');
+        if (!mine.playing) return (g.stage === 1
+          ? waiting('Ya casi estás', 'Entras en la segunda etapa. De momento, disfruta del espectáculo.')
+          : waiting('Esta etapa ya ha empezado', 'Puedes votar y dar me gusta en el repaso.'));
         if (mine.skip) return waiting('Descansa esta ronda', 'No te ha llegado ningún dibujo que adivinar.');
         return g.phase === 'draw' ? drawing() : writing();
       }
@@ -177,7 +179,7 @@ export function createPhone(root, { send }) {
     function result() {
       const row = g.scores.find((s) => s.id === myId);
       const ending = g.phase === 'final';
-      const out = waiting(row ? (ending && row.place === 1 && row.points ? '¡Has ganado!' : `${row.place}.º puesto`) : 'Ya casi estás', row ? `Tienes ${points(row.points)}.` : 'Entras en la segunda etapa.');
+      const out = waiting(row ? (ending && row.place === 1 && row.points ? '¡Has ganado!' : `${row.place}.º puesto`) : 'Ya casi estás', row ? `Tienes ${points(row.points)}.` : 'Juegas en la próxima.');
       if (!ending) return out;
       const names = { bestDrawer: 'Mejor dibujante', bestGuesser: 'Mejor adivino', worstDrawer: 'Peor dibujante', worstGuesser: 'Peor adivino', mostLikes: 'Más me gusta' };
       const won = Object.entries(names).filter(([key]) => g.awards[key]?.ids.includes(myId));

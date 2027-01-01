@@ -24,7 +24,7 @@
 .chips li { opacity: .4; transition: opacity .2s; }
 .chips li.on { opacity: 1; }
 .chips li.on .chip-stamp { animation: land .3s cubic-bezier(.2, 1.3, .4, 1) both; }
-.paused { position: absolute; top: 0; left: 50%; transform: translateX(-50%); padding: .3em 1.2em; background: var(--yellow); color: var(--ink); font: 400 2em/1.2 var(--stencil); z-index: 2; white-space: nowrap; }
+.paused { position: fixed; top: 1.1rem; left: 50%; transform: translateX(-50%); padding: .3em 1.2em; background: var(--yellow); color: var(--ink); font: 400 2em/1.2 var(--stencil); z-index: 2; white-space: nowrap; }
 
 /* Review: the guess stays at the bottom while what led to it stacks up above */
 .game-screen:is([data-phase=reveal], [data-phase=verdict], [data-phase=appeal]) { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 2.2fr) minmax(12rem, 1.3fr); gap: 2vw; align-items: center; }
@@ -120,3 +120,12 @@ body:has(.pad) { overscroll-behavior: none; }
 .like .strip { display: grid; place-items: center; min-height: 5rem; padding: .5rem; }
 .like-by { font-weight: 700; overflow-wrap: anywhere; }
 .my-awards li { margin-top: .4rem; padding: .3rem 1rem; background: var(--paper); color: var(--ink); font: 400 1.3rem/1.3 var(--stencil); }
+
+/* A phone on its side: the drawing on the left, everything else next to it */
+@media (orientation: landscape) and (max-height: 30rem) {
+  .game-phone:is([data-phase=draw], [data-phase=guess]):not(.sent):has(.drawing) { grid-template-columns: auto 1fr; grid-auto-rows: auto; align-content: start; align-items: center; max-width: none; gap: .4rem 1rem; padding-block: 0; }
+  .game-phone:is([data-phase=draw], [data-phase=guess]) > .drawing { grid-column: 1; grid-row: 1 / span 4; width: calc(100dvh - 5.2rem); }
+  .game-phone:is([data-phase=draw], [data-phase=guess]) > :not(.drawing) { grid-column: 2; }
+  .in-game:has(.drawing) .tools { grid-template-columns: 1fr 1fr; }
+  .in-game:has(.drawing) .tools .big { grid-column: 1 / -1; }
+}

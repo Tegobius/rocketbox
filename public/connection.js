@@ -38,14 +38,15 @@ export function connect(code, hello, { onMessage, onOffline }) {
   }
 
   // A dropped network often leaves the socket looking open, so check that the server answers.
+  // The server counts a screen as gone after 12 silent seconds. This has to give up and reconnect sooner.
   const heartbeat = setInterval(() => {
     if (!socket) return;
-    if (Date.now() - lastSeen > 15000) {
+    if (Date.now() - lastSeen > 8000) {
       const dead = socket;
       lost();
       dead.close();
     } else if (socket.readyState === WebSocket.OPEN) socket.send('ping');
-  }, 5000);
+  }, 3000);
 
   const wake = () => {
     if (document.visibilityState === 'visible' && !socket && !stopped) open();
